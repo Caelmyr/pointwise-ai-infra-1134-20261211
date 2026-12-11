@@ -22,7 +22,7 @@ python3 -m cuegrid --db shop.sqlite3 play first --pgm-out arrival.pgm
 python3 -m cuegrid --db shop.sqlite3 serve --port 23190
 ```
 
-`--pgm-out` 使用新文件名。`routes` 或 `GET /routes` 列出入口。`POST /load` 使用 `scene` 和 `chunks`，每片采用 Base64。`GET /play/{draft}` 返回可直接提取的 PGM 及校验值。返回的 `transport` 信息列出读取方式，便于对照不同切分。B 是基本光，F 是漫射补光，S 是聚光，`-` 为空拍。每柜可接 B 加一个补光电路。参见 [控制格式](docs/SPEC.md) 与 [持久化工作流](docs/DESIGN.md)。
+`--pgm-out` 使用新文件名。`routes` 或 `GET /routes` 列出入口。`POST /load` 使用 `scene` 和 `chunks`，每片采用 Base64。CG1 与 CG2 共用同一入口：`--cuts`/`chunks` 可以在任意字节边界切开并夹带空片，拍码横跨字节也按整带物理位地址记录证据。CG2 的结构、填充或 CRC 错误会被整卷拒绝，不写入归档。`GET /play/{draft}` 返回可直接提取的 PGM 及校验值，条带一拍一列，未接电路和节目空拍都是零亮度列。返回的 `transport` 信息列出读取方式，便于对照不同切分。B 是基本光，F 是漫射补光，S 是聚光，`-` 为空拍。每柜可接 B 加一个补光电路；`mount` 会复检当前调查，补光撤下后未签发的草稿不能交付，已签发条带仍可原样读回。参见 [控制格式](docs/SPEC.md) 与 [持久化工作流](docs/DESIGN.md)。
 
 ## 可选单容器运行
 

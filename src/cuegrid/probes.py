@@ -4,6 +4,7 @@ from random import Random
 from statistics import quantiles
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from zlib import crc32
 import tracemalloc
 
 from cuegrid.desk import api as desk
@@ -12,8 +13,19 @@ from cuegrid.score import api as score
 from cuegrid.wire import api as wire
 
 
+PACKED_CODE = {'B': '0', 'F': '10', 'S': '110', '-': '111'}
+
+
 def cg1(codes):
     return b'CG1\n' + b'\n'.join(code.encode('ascii') for code in codes) + b'\n.\n'
+
+
+def cg2(codes):
+    bits = ''.join(PACKED_CODE[code if isinstance(code, str) else chr(code)] for code in codes)
+    body = bits + '0' * ((8 - len(bits) % 8) % 8)
+    payload = bytes(int(body[offset:offset + 8], 2) for offset in range(0, len(body), 8))
+    head = b'CG2' + len(bits).to_bytes(2, 'big') + payload
+    return head + crc32(head).to_bytes(4, 'big')
 
 
 def demo(args):
@@ -64,9 +76,50 @@ def fuzz(args):
         try:
             reader.read_tape('fuzz', reader.Fragments.from_recording(raw[:-1], cuts))
         except wire.Invalid:
-            continue
-        raise AssertionError('a missing final newline was accepted')
-    return {'rounds': rounds, 'seed': args.seed, 'valid': rounds, 'rejected': rounds}
+            pass
+        else:
+            raise AssertionError('a missing final newline was accepted')
+
+        packed = cg2(codes)
+        packed_cuts = [rng.randrange(0, 9) for _ in range(len(packed) // 3)]
+        pieces = reader.Fragments.from_recording(packed, packed_cuts)
+        packed_tape = reader.read_tape('fuzz', pieces)
+        if [cue.code for cue in packed_tape.cues] != codes:
+            raise AssertionError('packed cue order changed at a fragment boundary')
+        if packed_tape.logical_id != tape.logical_id:
+            raise AssertionError('CG1 and CG2 recordings of the same show diverged logically')
+        # Every structural or sealing defect must be refused with no cue output.
+        for broken in damaged_packets(rng, codes, packed):
+            try:
+                reader.read_tape('fuzz', reader.Fragments.from_recording(broken, packed_cuts))
+            except wire.Invalid:
+                continue
+            raise AssertionError('a damaged CG2 recording was accepted')
+    return {'rounds': rounds, 'seed': args.seed, 'valid': rounds * 2, 'rejected': rounds * 4}
+
+
+def damaged_packets(rng, codes, packed):
+    n = int.from_bytes(packed[3:5], 'big')
+    payload_end = 5 + (n + 7) // 8
+    truncation = packed[:rng.randrange(0, len(packed))]
+    bad_crc = bytearray(packed)
+    bad_crc[-1] ^= 0xFF
+    if n % 8:
+        # A CRC-valid recording whose declared padding carries a stray one.
+        padded = bytearray(packed)
+        padded[payload_end - 1] |= 1
+        sealed = bytes(padded[:payload_end])
+        structural = sealed + crc32(sealed).to_bytes(4, 'big')
+    else:
+        structural = packed + b'\x00'
+    # CRC-valid recording whose payload now ends inside the final prefix code,
+    # reproducing the supplied partial.cg2 failure mode.
+    tail = len(PACKED_CODE[codes[-1]])
+    smaller = max(1, n - (tail - 1) if tail > 1 else 1)
+    shorter_payload = 5 + (smaller + 7) // 8
+    shortened = packed[:3] + smaller.to_bytes(2, 'big') + packed[5:shorter_payload]
+    shortened += crc32(shortened).to_bytes(4, 'big')
+    return (truncation, bytes(bad_crc), structural, shortened)
 
 
 def validate_routine(result):

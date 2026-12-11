@@ -80,6 +80,11 @@ class Workstation:
     def _fresh_mount(self, records, draft):
         plan.verify(draft, records.tape(draft.scene))
         draft.binding.verify_origin(records.origin(draft.survey.name, draft.survey.revision))
+        current = records.cabinet(draft.survey.name)
+        if not current.has(draft.rail):
+            raise wire.Conflict(
+                f'rail {draft.rail} is unavailable at cabinet {draft.survey.name}; '
+                'prepare a new draft against the current survey')
         mounted = image.Mounted.build(draft, image.render(draft))
         records.save_mount(mounted)
         return mounted

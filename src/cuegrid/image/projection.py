@@ -9,7 +9,11 @@ from .pgm import Strip
 
 
 def render(draft):
-    return Strip(bytes(mark.level for mark in draft.marks) or bytes(1))
+    """Project every tick onto one column; unwired rails and blanks read dark."""
+    levels = [0] * draft.ticks
+    for mark in draft.marks:
+        levels[mark.tick] = mark.level
+    return Strip(bytes(levels))
 
 
 @dataclass(frozen=True)
@@ -65,7 +69,6 @@ class Mounted:
 
     def reconcile(self, draft):
         self.verify(draft)
-        expected = tuple(mark.level for mark in draft.marks)
-        obtained = tuple(level for level in self.strip.pixels if level > 0)
-        if obtained != expected:
+        expected = render(draft).pixels
+        if self.strip.pixels != expected:
             raise wire.Conflict('stored light levels differ from the cabinet preparation')

@@ -9,10 +9,18 @@ from .draft import Draft, Mark
 
 
 def choose_rail(tape, survey):
-    for rail in ('S', 'F'):
-        if survey.has(rail) and score.cue_times(tape, rail):
-            return rail
-    return survey.default_rail
+    """Choose the ready rail that keeps the most programmed beats lit.
+
+    Ties resolve toward the spotlight (S), matching the original preference
+    for the stronger action light, so the same programme and survey always
+    pick the same socket. When no optional cue is programmed the first ready
+    rail wins.
+    """
+    counts = tape.card()['counts']
+    ready = set(survey.ready)
+    candidates = [rail for rail in score.RAILS if rail in ready]
+    return max(candidates, key=lambda rail: (counts[rail], score.RAILS.index(rail)),
+               default=survey.default_rail)
 
 
 def active_marks(tape, rail):

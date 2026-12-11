@@ -3,18 +3,22 @@ from cuegrid.score import api as score
 from cuegrid.wire import api as wire
 
 from .fragment import Fragments
-from .lines import LineReader, audit_read
+from .lines import LineReader, audit_read as audit_cg1
+from .packed import MAGIC as CG2_MAGIC, PackedReader, audit_read as audit_cg2
 
 
 def read_tape(scene, fragments):
     wire.name(scene, 'scene')
-    decoder = LineReader()
+    raw = fragments.raw()
+    if raw.startswith(CG2_MAGIC):
+        decoder, tape_format, audit = PackedReader(), 'CG2', audit_cg2
+    else:
+        decoder, tape_format, audit = LineReader(), 'CG1', audit_cg1
     for chunk in fragments.chunks:
         decoder.feed(chunk)
     cues = decoder.finish()
-    raw = fragments.raw()
-    tape = score.Tape(scene, 'CG1', cues, raw)
-    audit_read(raw, tape)
+    tape = score.Tape(scene, tape_format, cues, raw)
+    audit(raw, tape)
     return tape
 
 
