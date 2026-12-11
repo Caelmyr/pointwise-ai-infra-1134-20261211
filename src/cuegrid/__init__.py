@@ -1,0 +1,1 @@
+"""CueGrid tabletop light controller."""

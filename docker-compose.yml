@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    ports:
+      - '127.0.0.1:23190:23190'
+    volumes:
+      - cuegrid-data:/data
+volumes:
+  cuegrid-data: {}
